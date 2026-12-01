@@ -515,6 +515,9 @@ export const R_SERIES = "Бренд Tabletki = серія еталона", R_GLY
   R_NEAR = "Транслітерація з відмінністю 1–2 літери", R_EMPTY = "Немає бренду Tabletki, бренд еталона в назві";
 export const REASONS = [R_SERIES, R_GLYPH, R_CASE, R_TRANSLIT, R_UA_RU, R_SYNONYM, R_SUFFIX, R_FORM, R_NEAR, R_EMPTY];
 const SYNONYMS = new Set([
+  ["The Doctor", "Домашний Доктор"],
+  ["Fitness Plan", "Fitplan"],
+  ["Нифуроксазид Баум Фарм", "Baum Pharm"],
   ["Bob Snail", "Улитка Боб"],
   ["Селезнева", "Доктор Селезнёв"],
   ["Mushroom Pharmacy", "Грибная Аптечка"],
@@ -530,7 +533,7 @@ const SYNONYMS = new Set([
   ["Тюмень-Медіко-Сміла", "ТМС"],
 ].map(p => p.map(simple).join(" → ")));
 // Пари, які правила закрили б хибно.
-const NEVER = new Set([["Нифуроксазид Баум Фарм", "Baum Pharm"], ["Morshynska", "Моршинка"]].map(p => p.map(simple).join(" → ")));
+const NEVER = new Set([["Morshynska", "Моршинка"]].map(p => p.map(simple).join(" → ")));
 const hasCyr = s => /[а-яіїєґё]/.test(s.toLowerCase()), hasLat = s => /[a-z]/.test(s.toLowerCase());
 const contains = (part, whole) => part.length > 0 && whole.some((_, i) => i + part.length <= whole.length && part.every((w, j) => w === whole[i + j]));
 const stems = s => words(s).map(w => translit(w.length >= 4 ? w.replace(/(ами|ями|ого|его|ой|ей|ый|ий|ая|яя|ое|ее|ы|и|а|я|е|у|ю|ь|й)$/, "") : w));
@@ -564,11 +567,12 @@ export function isSupplement(tab, ref) {
   return false;
 }
 const decimals = s => (s.match(/\d+\s*[.,]\s*\d+/g) ?? []).map(x => x.replace(/\s/g, "").replaceAll(",", ".")).join("|");
-// [колір, причина] або ["", ""]. Підозра на хибне зіставлення і підказка «помилка в еталоні» не закриваються ніколи.
+// [колір, причина] або ["", ""]. Підозра на хибне зіставлення і підказка «помилка в еталоні» не закриваються; пара зі словника сильніша за підказку.
 export function auto(type, tab, ref, series, suspect, verdict = "", tabName = "") {
   tab = tab.trim(); ref = ref.trim();
   const no = ["", ""];
-  if (suspect || verdict === REF_WRONG || !ref || type === MATCH || type === NO_REF_ROW) return no;
+  const synonym = SYNONYMS.has(simple(tab) + " → " + simple(ref));
+  if (suspect || (verdict === REF_WRONG && !synonym) || !ref || type === MATCH || type === NO_REF_ROW) return no;
   if (!tab) return base(ref).length >= 3 && contains(words(ref).map(translit), words(tabName).map(translit)) ? [ORANGE, R_EMPTY] : no;
   if (NEVER.has(simple(tab) + " → " + simple(ref))) return no;
   if (series.trim() && simple(tab) === simple(series)) return type === CASE && base(tab) !== base(ref) ? [VIOLET, R_GLYPH] : [GREEN, R_SERIES];
@@ -577,7 +581,7 @@ export function auto(type, tab, ref, series, suspect, verdict = "", tabName = ""
   if (type === TRANSLIT) return [ORANGE, R_TRANSLIT];
   if (sameSeries(tab, series) && decimals(tab) === decimals(series)) return [GREEN, R_SERIES];
   if (type === UA_RU) return [ORANGE, R_UA_RU];
-  if (SYNONYMS.has(simple(tab) + " → " + simple(ref))) return [ORANGE, R_SYNONYM];
+  if (synonym) return [ORANGE, R_SYNONYM];
   if (isSupplement(tab, ref)) return [ORANGE, R_SUFFIX];
   if (sameForm(tab, ref)) return [ORANGE, R_FORM];
   return nearSound(tab, ref) ? [ORANGE, R_NEAR] : no;
