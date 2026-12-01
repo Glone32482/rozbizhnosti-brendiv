@@ -512,9 +512,16 @@ export const GREEN = "Зелений", VIOLET = "Фіолетовий", ORANGE =
 export const R_SERIES = "Бренд Tabletki = серія еталона", R_GLYPH = "Латинські літери замість кириличних",
   R_CASE = "Регістр, пробіли, знаки", R_TRANSLIT = "Транслітерація / подвоєні літери", R_UA_RU = "Укр / рос написання",
   R_SYNONYM = "Довідник синонімів", R_SUFFIX = "Бренд із доповненням", R_FORM = "Відмінок / порядок слів",
-  R_NEAR = "Транслітерація з відмінністю 1–2 літери", R_EMPTY = "Немає бренду Tabletki, бренд еталона в назві";
-export const REASONS = [R_SERIES, R_GLYPH, R_CASE, R_TRANSLIT, R_UA_RU, R_SYNONYM, R_SUFFIX, R_FORM, R_NEAR, R_EMPTY];
+  R_NEAR = "Транслітерація з відмінністю 1–2 літери", R_TYPO = "Описка в одну літеру", R_EMPTY = "Немає бренду Tabletki, бренд еталона в назві";
+export const REASONS = [R_SERIES, R_GLYPH, R_CASE, R_TRANSLIT, R_UA_RU, R_SYNONYM, R_SUFFIX, R_FORM, R_NEAR, R_TYPO, R_EMPTY];
 const SYNONYMS = new Set([
+  ["Престо", "Presto Gel"],
+  ["Тонгкат Али", "Tongkat Ali Jack"],
+  ["Элиминаль", "Eliminal Gel"],
+  ["Allergix Free", "Алергикс"],
+  ["Леопед", "Leopade"],
+  ["Хіт for men", "ХИТ"],
+  ["Физиотенз", "Физиотенс"],
   ["The Doctor", "Домашний Доктор"],
   ["Fitness Plan", "Fitplan"],
   ["Нифуроксазид Баум Фарм", "Baum Pharm"],
@@ -555,6 +562,15 @@ export function nearSound(tab, ref) {
   const d = Math.min(...[...phonForms(tab)].flatMap(x => [...phonForms(ref)].map(y => lev(x, y))));
   return (d <= 1 && words(tab).length === words(ref).length) || (d <= 2 && size >= 7);
 }
+// Відмінність в одну літеру: «Омнисон» / «Омнисом». Слів порівну, перша літера і числа ті самі, відрізняються лише слова від 4 літер.
+export function oneLetter(tab, ref) {
+  const wa = words(tab), wb = words(ref), digits = s => (s.match(/[0-9]+/g) ?? []).join("|");
+  if (wa.length !== wb.length || Math.min(base(tab).length, base(ref).length) < 5 || lostLetter(tab, ref)) return false;
+  if (digits(tab) !== digits(ref) || phon(tab).slice(0, 1) !== phon(ref).slice(0, 1)) return false;
+  if (wa.some((x, i) => translit(x) !== translit(wb[i]) && Math.min(x.length, wb[i].length) < 4)) return false;
+  const forms = s => [...phonForms(s), uaRu(s)];
+  return Math.min(...forms(tab).flatMap(x => forms(ref).map(y => lev(x, y)))) <= 1;
+}
 // Короткий бренд без кирилиці (від 3 символів) цілком, словами, входить у довгий.
 export function isSupplement(tab, ref) {
   const wa = words(tab).map(translit), wb = words(ref).map(translit);
@@ -584,7 +600,8 @@ export function auto(type, tab, ref, series, suspect, verdict = "", tabName = ""
   if (synonym) return [ORANGE, R_SYNONYM];
   if (isSupplement(tab, ref)) return [ORANGE, R_SUFFIX];
   if (sameForm(tab, ref)) return [ORANGE, R_FORM];
-  return nearSound(tab, ref) ? [ORANGE, R_NEAR] : no;
+  if (nearSound(tab, ref)) return [ORANGE, R_NEAR];
+  return oneLetter(tab, ref) ? [ORANGE, R_TYPO] : no;
 }
 
 /* --- читання xlsx потоком: тільки потрібні стовпці, без завантаження файлу в пам'ять --- */
